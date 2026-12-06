@@ -70,6 +70,7 @@ AppDir
 /sounds
 /mods/*
 !/mods/mods_here.txt
+!/mods/gacha_pity/
 /worlds/*
 !/worlds/worlds_here.txt
 /clientmods/*

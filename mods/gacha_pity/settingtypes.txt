@@ -1,0 +1,9 @@
+# Pity threshold: after this many non-duplicate draws in a category without
+# a top-rarity result, the next draw is forced to the rarity floor.
+gacha_pity_threshold (Pity threshold) int 90
+
+# Rarity name (or numeric level) that counts as the "top" rarity for pity.
+gacha_pity_top_rarity (Top rarity) string top
+
+# Category used when an item declares no category (empty / nil / whitespace).
+gacha_pity_default_category (Fallback category) string default
