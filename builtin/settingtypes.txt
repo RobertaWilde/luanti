@@ -2033,6 +2033,19 @@ instrument.builtin (Builtin) bool false
 #     * Instrument the sampler being used to update the statistics.
 instrument.profiler (Profiler) bool false
 
+[**Loot Attribution] [server]
+
+#    Half-life in seconds for the time decay applied to damage contributions
+#    when attributing loot drop ownership. Older damage counts less.
+#    Values <= 0 disable the decay (raw damage share is used).
+loot_attribution_decay_half_life (Loot attribution decay half-life) float 30
+
+#    Duration in seconds of the exclusive pickup protection granted to the
+#    owner of loot drops after a target dies. During this period only the
+#    owner may pick up the drops; attempts by others are recorded as
+#    ownership disputes. Values <= 0 disable the protection.
+loot_attribution_protection_duration (Loot pickup protection duration) float 10
+
 [**Engine Profiler] [common]
 
 #    Print the engine's profiling data in regular intervals (in seconds).

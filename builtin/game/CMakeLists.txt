@@ -14,6 +14,7 @@ set(BUILTIN_GAME_SRCS
 	game/item_entity.lua
 	game/item.lua
 	game/knockback.lua
+	game/loot_attribution.lua
 	game/misc.lua
 	game/misc_s.lua
 	game/privileges.lua

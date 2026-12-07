@@ -7144,6 +7144,53 @@ Setting-related
 * `core.setting_get_pos(name)`: Loads a setting from the main settings and
   parses it as a position (in the format `(1,2,3)`). Returns a position or nil. **Deprecated: use `core.settings:get_pos()` instead**
 
+Loot attribution
+----------------
+
+`core.loot_attribution` attributes loot drop ownership to players based on
+their damage contribution to a target, so that kills made by multiple players
+no longer default to "last hit takes all".
+
+It maintains a "target -> contributor -> contribution value -> pickup
+protection expiry" table per target. Contribution values are damage amounts
+weighted by an exponential time decay (older damage counts less, see the
+`loot_attribution_decay_half_life` setting). When the target dies, ownership
+is settled: the top contributor becomes the owner and everyone else is
+blocked from picking up the drops until the pickup protection expires
+("super pickup protection", see the `loot_attribution_protection_duration`
+setting). Blocked pickup attempts are recorded as ownership disputes.
+
+Ties between exactly equal contributions are broken deterministically in
+favor of the contributor who damaged the target first. Targets without any
+contributor have no owner and unprotected drops. Offline contributors keep
+their ownership and pickup protection.
+
+The default tracker uses engine time and the settings mentioned above:
+
+* `core.loot_attribution.record_damage(target_id, name, amount)`
+    * Records `amount` damage dealt by player `name` to the target identified
+      by `target_id` (e.g. a unique id the game assigns to a mob/entity).
+* `core.loot_attribution.settle(target_id)`
+    * Settles ownership of the target's drops. Call this when the target dies.
+    * Returns a settlement table:
+      `{target_id, time, contributions = {name -> contribution value},
+      owner, owner_online, protection_expires}`.
+      `owner` is `nil` when the target has no contributors.
+* `core.loot_attribution.can_pickup(target_id, name)`
+    * Returns `true` if player `name` may pick up the target's drops now.
+    * A denied attempt during the protection period is recorded as a dispute.
+* `core.loot_attribution.get_disputes()`
+    * Returns the list of recorded ownership disputes:
+      `{target_id, owner, offender, time}` entries.
+
+Custom trackers with their own config and explicit timestamps (e.g. for
+testing) can be created with `core.loot_attribution.new(config)`, where
+`config` may contain `decay_half_life` and `protection_duration` in seconds.
+Tracker methods take an explicit `time` argument:
+`tracker:record_damage(target_id, name, amount, time)`,
+`tracker:settle(target_id, time[, is_online])` and
+`tracker:can_pickup(target_id, name, time)`.
+
 Authentication
 --------------
 
