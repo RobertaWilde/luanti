@@ -15,6 +15,25 @@ end
 local time_to_live = tonumber(core.settings:get("item_entity_ttl")) or 900
 local gravity = tonumber(core.settings:get("movement_gravity")) or 9.81
 
+-- Unique id per item entity, used as key in the pickup arbitration table
+local pickup_id_counter = 0
+local function next_pickup_id()
+	pickup_id_counter = pickup_id_counter + 1
+	return pickup_id_counter
+end
+
+-- Identify a puncher for arbitration purposes; falls back to a unique
+-- string for non-player objects so they cannot impersonate each other.
+local function puncher_name(hitter)
+	if not hitter then
+		return ""
+	end
+	local name = hitter:get_player_name()
+	if name and name ~= "" then
+		return name
+	end
+	return tostring(hitter)
+end
 
 core.register_entity(":__builtin:item", {
 	initial_properties = {
@@ -97,6 +116,7 @@ core.register_entity(":__builtin:item", {
 		self.object:set_velocity({x = 0, y = 2, z = 0})
 		self.object:set_acceleration({x = 0, y = -gravity, z = 0})
 		self._collisionbox = self.initial_properties.collisionbox
+		self._pickup_id = next_pickup_id()
 		self:set_item()
 	end,
 
@@ -124,6 +144,7 @@ core.register_entity(":__builtin:item", {
 			return false
 		end
 		-- Merge the remote stack into this one
+		core.pickup_arbiter.release(entity._pickup_id, "merged")
 
 		local pos = object:get_pos()
 		pos.y = pos.y + ((total_count - count) / max_count) * 0.15
@@ -159,6 +180,7 @@ core.register_entity(":__builtin:item", {
 	on_step = function(self, dtime, moveresult)
 		self.age = self.age + dtime
 		if time_to_live > 0 and self.age > time_to_live then
+			core.pickup_arbiter.release(self._pickup_id, "ttl_expired")
 			self.itemstring = ""
 			self.object:remove()
 			return
@@ -172,6 +194,7 @@ core.register_entity(":__builtin:item", {
 		})
 		-- Delete in 'ignore' nodes
 		if node and node.name == "ignore" then
+			core.pickup_arbiter.release(self._pickup_id, "unloaded")
 			self.itemstring = ""
 			self.object:remove()
 			return
@@ -324,7 +347,19 @@ core.register_entity(":__builtin:item", {
 
 	on_punch = function(self, hitter, ...)
 		if self.itemstring == "" then
+			core.pickup_arbiter.release(self._pickup_id, "empty")
 			self.object:remove()
+			return
+		end
+
+		-- Concurrency arbitration: atomically occupy the item so that only
+		-- one player can pick it up; the losing side rolls back.
+		local arbiter = core.pickup_arbiter
+		local pickup_id = self._pickup_id
+		local picker = puncher_name(hitter)
+		local acquired = arbiter.acquire(pickup_id, picker)
+		if not acquired then
+			-- Lost the arbitration: roll back, the item stays untouched.
 			return
 		end
 
@@ -334,6 +369,8 @@ core.register_entity(":__builtin:item", {
 
 		local ret = callback(itemstack, hitter, {type = "object", ref = self.object}, ...)
 		if not ret then
+			-- Pickup was cancelled: roll back the occupation.
+			arbiter.rollback(pickup_id, picker)
 			-- Don't modify (and don't reset rotation)
 			return
 		end
@@ -346,5 +383,6 @@ core.register_entity(":__builtin:item", {
 		else
 			self:set_item(itemstack)
 		end
+		arbiter.commit(pickup_id, picker)
 	end,
 })

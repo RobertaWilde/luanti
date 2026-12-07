@@ -1151,6 +1151,11 @@ world_start_time (World start time) [world_creation] int 6125 0 23999
 #    Setting it to -1 disables the feature.
 item_entity_ttl (Item entity TTL) int 900 -1
 
+#    Time in seconds after which a pending item pickup claim expires.
+#    If a pickup attempt is neither committed nor rolled back within this
+#    time (e.g. the picker crashed), the item becomes pickable again.
+item_pickup_claim_timeout (Item pickup claim timeout) float 5 0.1 60
+
 #    Specifies the default stack size of nodes, items and tools.
 #    Note that mods or games may explicitly set a stack for certain (or all) items.
 default_stack_max (Default stack size) int 99 1 65535

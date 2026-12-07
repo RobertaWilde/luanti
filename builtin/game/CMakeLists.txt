@@ -16,6 +16,7 @@ set(BUILTIN_GAME_SRCS
 	game/knockback.lua
 	game/misc.lua
 	game/misc_s.lua
+	game/pickup_arbiter.lua
 	game/privileges.lua
 	game/register.lua
 	game/static_spawn.lua

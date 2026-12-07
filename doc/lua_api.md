@@ -7968,6 +7968,41 @@ Defaults for the `on_place` and `on_drop` item definition functions
       the item to the picker's `"main"` inventory list.
     * Parameters and return value are the same as `on_pickup`.
     * **Note**: is not called when wielded item overrides `on_pickup`
+* `core.pickup_arbiter`
+    * Pickup concurrency arbiter: guarantees that a single dropped item can
+      be picked up by at most one player. Before the `on_pickup` callback of
+      an item entity runs, the picker must atomically acquire a claim on the
+      item; the losing side of a concurrent pickup is rolled back and the
+      item stays untouched.
+    * The arbitration table maps an item id to
+      `{owner = <name>, time = <microseconds>, status = <string>}` where
+      `status` is one of `"pending"`, `"committed"`, `"rolled_back"`,
+      `"released"` or `"expired"`.
+    * Every arbitration decision is appended to a bounded ring buffer of
+      records `{item, player, action, time, detail}`.
+    * Functions:
+        * `core.pickup_arbiter.acquire(item_id, player)`:
+          Atomically occupy an item. Returns `true` on success
+          (`"acquired"` or `"already_owned"` for a repeated pickup by the
+          same player), or `false, "claimed"` if another player holds a
+          valid claim. Expired claims (older than the
+          `item_pickup_claim_timeout` setting, default 5 s) are taken over.
+        * `core.pickup_arbiter.commit(item_id, player)`:
+          Mark a successful pickup; frees the item id.
+        * `core.pickup_arbiter.rollback(item_id, player)`:
+          Roll back a failed pickup attempt; frees the item id.
+        * `core.pickup_arbiter.release(item_id, reason)`:
+          Drop the claim because the item was destroyed.
+        * `core.pickup_arbiter.release_player(player)`:
+          Drop all claims of a player (called automatically on leave).
+        * `core.pickup_arbiter.sweep()`:
+          Expire stale claims (called automatically once per second).
+        * `core.pickup_arbiter.get_claim(item_id)`:
+          Returns the current claim for an item id, or `nil`.
+        * `core.pickup_arbiter.get_records()`:
+          Returns the arbitration records in chronological order.
+        * `core.pickup_arbiter.get_record_count()`:
+          Returns the number of records currently stored.
 * `core.item_secondary_use(itemstack, user)`
     * Global secondary use callback. Does nothing.
     * Parameters and return value are the same as `on_secondary_use`.
