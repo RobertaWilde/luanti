@@ -18,6 +18,7 @@
 #include "profiler.h"
 #include "settings.h"
 #include "camera.h"
+#include "porting.h"
 #include "util/basic_macros.h"
 #include "util/tracy_wrapper.h"
 #include "client/renderingengine.h"
@@ -182,6 +183,10 @@ ClientMap::ClientMap(
 		g_settings->registerChangedCallback(name, on_settings_changed, this);
 	// load all settings at once
 	onSettingChanged("", true);
+
+	setBlockUnloadProtection([this](v3s16 pos) {
+		return m_chunk_scheduler.isProtected(pos, porting::getTimeUs());
+	});
 }
 
 void ClientMap::onSettingChanged(std::string_view name, bool all)
@@ -399,6 +404,7 @@ void ClientMap::clearDrawList()
 void ClientMap::updateDrawList()
 {
 	ScopeProfiler sp(g_profiler, "CM::updateDrawList()", SPT_AVG);
+	const u64 schedule_now_us = porting::getTimeUs();
 
 	clearDrawList();
 
@@ -497,6 +503,7 @@ void ClientMap::updateDrawList()
 
 				// Keep the block alive as long as it is in range.
 				block->resetUsageTimer();
+				m_chunk_scheduler.markLoaded(block->getPos(), schedule_now_us);
 				blocks_in_range++;
 
 				// Frustum culling
@@ -756,6 +763,7 @@ void ClientMap::touchMapBlocks()
 		return;
 
 	ScopeProfiler sp(g_profiler, "CM::touchMapBlocks()", SPT_AVG);
+	const u64 schedule_now_us = porting::getTimeUs();
 
 	const v3s16 cam_pos_nodes = floatToInt(m_camera_position, BS);
 
@@ -810,12 +818,71 @@ void ClientMap::touchMapBlocks()
 
 			// Keep the block alive as long as it is in range.
 			block->resetUsageTimer();
+			m_chunk_scheduler.markLoaded(block->getPos(), schedule_now_us);
 			blocks_in_range++;
 		}
 	}
 
 	g_profiler->avg("MapBlocks in range [#]", blocks_in_range);
 	g_profiler->avg("MapBlocks loaded [#]", blocks_loaded);
+}
+
+void ClientMap::updateChunkLoadSchedule(const v3f &player_position_world,
+		const v3f &player_velocity_world, float gravity_world,
+		const v3f &camera_position_world, const v3f &camera_direction,
+		f32 dtime, bool grounded, u64 now_us)
+{
+	constexpr float BLOCK_WORLD_SIZE = static_cast<float>(MAP_BLOCKSIZE) * BS;
+
+	ChunkLoadContext context;
+	context.player_position = player_position_world / BLOCK_WORLD_SIZE;
+	context.camera_position = camera_position_world / BLOCK_WORLD_SIZE;
+	context.velocity = player_velocity_world / BLOCK_WORLD_SIZE;
+	context.view_direction = camera_direction;
+	context.now_us = now_us;
+	context.grounded = grounded;
+	context.max_distance = std::max(4.0f,
+			m_control.wanted_range / static_cast<float>(MAP_BLOCKSIZE));
+	context.gravity = grounded ? v3f(0.0f, 0.0f, 0.0f) :
+			v3f(0.0f, -gravity_world / BLOCK_WORLD_SIZE, 0.0f);
+	m_chunk_scheduler.setContext(context);
+
+	m_chunk_prune_timer += dtime;
+	if (m_chunk_prune_timer >= 5.0f) {
+		m_chunk_prune_timer = 0.0f;
+		m_chunk_scheduler.prune(now_us, m_chunk_scheduler.maxEntries(),
+				30'000'000);
+	}
+
+	auto add_candidate_neighborhood = [&](const v3f &point) {
+		const v3s16 center(
+				static_cast<s16>(std::floor(point.X)),
+				static_cast<s16>(std::floor(point.Y)),
+				static_cast<s16>(std::floor(point.Z)));
+		for (s16 y = -1; y <= 1; ++y) {
+			for (s16 z = -1; z <= 1; ++z) {
+				for (s16 x = -1; x <= 1; ++x) {
+					const v3s16 pos = center + v3s16(x, y, z);
+					if (getBlockNoCreateNoEx(pos))
+						m_chunk_scheduler.setState(pos,
+								ChunkLoadState::Loaded, now_us);
+					else
+						m_chunk_scheduler.observe(pos, now_us,
+								ChunkLoadState::Queued);
+				}
+			}
+		}
+	};
+
+	for (const v3f &sample : ChunkLoadScheduler::trajectorySamples(context))
+		add_candidate_neighborhood(sample);
+
+	for (float distance = 1.0f; distance <= context.max_distance; distance += 1.0f) {
+		const v3f point = context.camera_position + context.view_direction * distance;
+		add_candidate_neighborhood(point);
+	}
+
+	m_chunk_scheduler.updateAndSort();
 }
 
 void ClientMap::getBlocksWithMeshes(std::vector<v3s16> &out)

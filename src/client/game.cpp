@@ -3522,6 +3522,10 @@ void Game::updateFrame(ProfilerGraph *graph, RunStats *stats, f32 dtime,
 	v3f camera_direction = camera->getDirection();
 
 	auto &client_map = client->getEnv().getClientMap();
+	client_map.updateChunkLoadSchedule(player->getPosition(),
+			player->getSpeed(), player->gravity, camera->getPosition(),
+			camera_direction, dtime, player->touching_ground,
+			porting::getTimeUs());
 
 	// call only one of updateDrawList, touchMapBlocks, or updateShadow per frame
 	// (the else-ifs below are intentional)

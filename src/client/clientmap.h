@@ -6,6 +6,7 @@
 
 #include "irrlichttypes_bloated.h"
 #include "map.h"
+#include "chunk_load_scheduler.h"
 #include <ISceneNode.h>
 #include <map>
 #include <functional>
@@ -99,6 +100,21 @@ public:
 	/// @brief Calculate statistics about the map and keep the blocks alive
 	void touchMapBlocks();
 
+	/// @brief Update the per-frame chunk priority table and sort its order.
+	void updateChunkLoadSchedule(const v3f &player_position_world,
+			const v3f &player_velocity_world, float gravity_world,
+			const v3f &camera_position_world, const v3f &camera_direction,
+			f32 dtime, bool grounded, u64 now_us);
+
+	ChunkLoadScheduler &getChunkLoadScheduler()
+	{
+		return m_chunk_scheduler;
+	}
+	const ChunkLoadScheduler &getChunkLoadScheduler() const
+	{
+		return m_chunk_scheduler;
+	}
+
 	/// @brief returns a distance-sorted list of all block mesh positions
 	void getBlocksWithMeshes(std::vector<v3s16> &out);
 
@@ -190,4 +206,7 @@ private:
 
 	bool m_loops_occlusion_culler;
 	bool m_enable_raytraced_culling;
+
+	ChunkLoadScheduler m_chunk_scheduler;
+	float m_chunk_prune_timer = 0.0f;
 };

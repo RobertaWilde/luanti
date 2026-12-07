@@ -306,6 +306,7 @@ void Map::timerUpdate(float dtime, float unload_timeout, s32 max_loaded_blocks,
 	u32 saved_blocks_count = 0;
 	u32 block_count_all = 0;
 	u32 locked_blocks = 0;
+	u32 protected_blocks = 0;
 
 	const auto start_time = porting::getTimeUs();
 	beginSave();
@@ -324,9 +325,18 @@ void Map::timerUpdate(float dtime, float unload_timeout, s32 max_loaded_blocks,
 			for (MapBlock *block : blocks) {
 				block->incrementUsageTimer(dtime);
 
+				const v3s16 p = block->getPos();
+				const bool is_protected = m_block_unload_protection &&
+						m_block_unload_protection(p);
+
 				if (block->refGet() == 0
 						&& block->getUsageTimer() > unload_timeout) {
-					v3s16 p = block->getPos();
+					if (is_protected) {
+						protected_blocks++;
+						all_blocks_deleted = false;
+						block_count_all++;
+						continue;
+					}
 
 					// Save if modified
 					if (block->getModified() != MOD_STATE_CLEAN
@@ -381,6 +391,10 @@ void Map::timerUpdate(float dtime, float unload_timeout, s32 max_loaded_blocks,
 			}
 
 			v3s16 p = block->getPos();
+			if (m_block_unload_protection && m_block_unload_protection(p)) {
+				protected_blocks++;
+				continue;
+			}
 
 			// Save if modified
 			if (block->getModified() != MOD_STATE_CLEAN && save_before_unloading) {
@@ -428,6 +442,8 @@ void Map::timerUpdate(float dtime, float unload_timeout, s32 max_loaded_blocks,
 		if(save_before_unloading)
 			infostream<<", of which "<<saved_blocks_count<<" were written";
 		infostream<<", "<<block_count_all<<" blocks in memory, " << locked_blocks << " locked";
+		if (protected_blocks != 0)
+			infostream << ", " << protected_blocks << " protected";
 		infostream<<"."<<std::endl;
 		if(saved_blocks_count != 0){
 			PrintInfo(infostream); // ServerMap/ClientMap:

@@ -9,6 +9,7 @@
 #include "network/address.h"
 #include "network/networkprotocol.h" // session_t
 #include "threading/mutex_auto_lock.h"
+#include "chunk_load_scheduler.h"
 #include "clientdynamicinfo.h"
 #include "constants.h" // PEER_ID_INEXISTENT
 
@@ -403,6 +404,8 @@ private:
 
 	// measure how long it takes the server to send the complete map
 	float m_map_send_completion_timer = 0.0f;
+
+	ChunkLoadScheduler m_chunk_scheduler;
 
 	/*
 		name of player using this client

@@ -4,6 +4,8 @@
 
 #include "client/client.h"
 
+#include "client/clientmap.h"
+
 #include "exceptions.h"
 #include "irr_v2d.h"
 #include "util/base64.h"
@@ -19,6 +21,7 @@
 #include "modchannels.h"
 #include "nodedef.h"
 #include "serialization.h"
+#include "porting.h"
 #include "util/strfnd.h"
 #include "client/clientevent.h"
 #include "client/sound.h"
@@ -336,6 +339,8 @@ void Client::handleCommand_BlockData(NetworkPacket* pkt)
 
 	// Add it to mesh update queue
 	addUpdateMeshTaskWithEdge(p);
+	m_env.getClientMap().getChunkLoadScheduler().markLoaded(p,
+			porting::getTimeUs());
 
 	// Ack it to the server
 	if (m_got_blocks.size() == U8_MAX) {

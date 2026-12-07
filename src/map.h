@@ -8,6 +8,7 @@
 #include <map>
 #include <ostream>
 #include <set>
+#include <functional>
 #include <unordered_map>
 #include <memory>
 
@@ -186,6 +187,12 @@ public:
 	void timerUpdate(float dtime, float unload_timeout, s32 max_loaded_blocks,
 			std::vector<v3s16> *unloaded_blocks=NULL);
 
+	using BlockUnloadProtectionPredicate = std::function<bool(v3s16)>;
+	void setBlockUnloadProtection(BlockUnloadProtectionPredicate predicate)
+	{
+		m_block_unload_protection = std::move(predicate);
+	}
+
 	/*
 		Unloads all blocks with a zero refCount().
 		Saves modified blocks before unloading if possible.
@@ -282,6 +289,7 @@ protected:
 	IGameDef *m_gamedef;
 
 	std::set<MapEventReceiver*> m_event_receivers;
+	BlockUnloadProtectionPredicate m_block_unload_protection;
 
 	std::unordered_map<v2s16, MapSector*> m_sectors;
 

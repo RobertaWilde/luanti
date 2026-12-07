@@ -69,6 +69,7 @@ RemoteClient::RemoteClient() :
 	m_occ_cull(g_settings->getBool("server_side_occlusion_culling")),
 	m_connection_time(porting::getTimeS())
 {
+	m_chunk_scheduler.setBufferCapacity(m_max_simul_sends);
 }
 
 static LuaEntitySAO *getAttachedObject(PlayerSAO *sao, ServerEnvironment *env)
@@ -140,6 +141,17 @@ void RemoteClient::GetNextBlocks (
 
 	if (sao->getCameraInverted())
 		camera_dir = -camera_dir;
+
+	constexpr float BLOCK_WORLD_SIZE = static_cast<float>(MAP_BLOCKSIZE) * BS;
+	ChunkLoadContext schedule_context;
+	schedule_context.player_position = playerpos / BLOCK_WORLD_SIZE;
+	schedule_context.camera_position = camera_pos / BLOCK_WORLD_SIZE;
+	schedule_context.velocity = playerspeed / BLOCK_WORLD_SIZE;
+	schedule_context.view_direction = camera_dir;
+	schedule_context.gravity = v3f(0.0f,
+			-player->movement_gravity / BLOCK_WORLD_SIZE, 0.0f);
+	schedule_context.prediction_horizon = 2.5f;
+	schedule_context.now_us = porting::getTimeUs();
 
 	u16 max_simul_sends_usually = m_max_simul_sends;
 
@@ -235,6 +247,9 @@ void RemoteClient::GetNextBlocks (
 		// limit max fov effect to 50%, 60% at 20n/s fly speed
 		camera_fov = camera_fov / (1 + dot / 300.0f);
 	}
+
+	schedule_context.max_distance = static_cast<float>(full_d_max);
+	m_chunk_scheduler.setContext(schedule_context);
 
 	s32 nearest_emerged_d = -1;
 	s32 nearest_sent_d = -1;
@@ -376,7 +391,14 @@ void RemoteClient::GetNextBlocks (
 			/*
 				Add block to send queue
 			*/
-			dest.emplace_back((float)dist, p, peer_id);
+			ChunkLoadEntry &schedule_entry = m_chunk_scheduler.observe(p,
+					schedule_context.now_us, ChunkLoadState::Queued);
+			schedule_entry.load_state = ChunkLoadState::Queued;
+			schedule_entry.sort_key = ChunkLoadScheduler::calculateSortKey(
+					schedule_entry, schedule_context,
+					&schedule_entry.predicted_distance,
+					&schedule_entry.predicted_eta_seconds);
+			dest.emplace_back(schedule_entry.sort_key, p, peer_id);
 
 			num_blocks_selected += 1;
 		}
@@ -408,6 +430,13 @@ queue_full_break:
 		// if the distance has changed, clear the occlusion cache
 		m_blocks_occ.clear();
 	}
+
+	if (m_chunk_scheduler.size() > m_chunk_scheduler.maxEntries()) {
+		m_chunk_scheduler.prune(schedule_context.now_us,
+				m_chunk_scheduler.maxEntries(),
+				std::numeric_limits<u64>::max());
+	}
+	m_chunk_scheduler.updateAndSort();
 }
 
 void RemoteClient::GotBlock(v3s16 p)
@@ -416,6 +445,7 @@ void RemoteClient::GotBlock(v3s16 p)
 		// only add to sent blocks if it actually was sending
 		// (it might have been modified since)
 		m_blocks_sent.insert(p);
+		m_chunk_scheduler.markLoaded(p, porting::getTimeUs());
 	} else {
 		m_excess_gotblocks++;
 	}
@@ -423,6 +453,7 @@ void RemoteClient::GotBlock(v3s16 p)
 
 void RemoteClient::SentBlock(v3s16 p)
 {
+	m_chunk_scheduler.markLoading(p, porting::getTimeUs());
 	if (!m_blocks_sending.insert(p).second)
 		infostream<<"RemoteClient::SentBlock(): Sent block"
 				" already in m_blocks_sending"<<std::endl;
@@ -435,6 +466,8 @@ void RemoteClient::SetBlockNotSent(v3s16 p, bool low_priority)
 	// remove the block from sending and sent sets,
 	// and reset the scan loop if found
 	if (m_blocks_sending.erase(p) + m_blocks_sent.erase(p) > 0) {
+		m_chunk_scheduler.setState(p, ChunkLoadState::Queued,
+				porting::getTimeUs());
 		// Note that we do NOT use the euclidean distance here.
 		// getNextBlocks builds successive cube-surfaces in the send loop.
 		// This resets the distance to the maximum cube size that
