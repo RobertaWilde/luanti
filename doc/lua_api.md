@@ -7968,6 +7968,58 @@ Defaults for the `on_place` and `on_drop` item definition functions
       the item to the picker's `"main"` inventory list.
     * Parameters and return value are the same as `on_pickup`.
     * **Note**: is not called when wielded item overrides `on_pickup`
+* `core.gather_settle`
+    * Safe gathering settlement ledger used by `core.handle_node_drops`, so
+      a max-speed mining burst into a full inventory can never silently
+      destroy material. Every settled unit is accounted exactly once: the
+      inventory accepts what it can, and every leftover unit is preserved as
+      a tracked overflow drop (`gather_settle_overflow_policy = "drop"`,
+      default) or held in a retry queue (`"queue"`). The reconciled lost
+      count is always `0`.
+    * The ledger table maps `player -> item -> account` where an account is
+      `{requested, stored, overflow, pending, settlements, last_seq, status}`.
+      Every settlement also writes a record to a bounded audit ring
+      `{seq, time, player, item, request_id, action, requested, stored,
+      overflow, pending, duplicate, detail}`; overflow events are logged at
+      action level when `gather_settle_log_events` is enabled (default).
+    * Functions:
+        * `core.gather_settle.new(config)`:
+          Create an independent ledger. `config` may set `records_max`,
+          `dedup_max`, `policy` (`"drop"`/`"queue"`), `log_events`,
+          `get_time` and `log` (the last two make the core engine-independent
+          for tests).
+        * `ledger:settle(req)`:
+          Atomically settle one batch. `req` is
+          `{player, item, amount, request_id=, add_to_inventory=function(item, count) -> accepted, spawn_overflow=function(item, count) -> preserved}`.
+          Returns a result table with `ok`, `duplicate`, `requested`,
+          `stored`, `overflow`, `pending` and `lost`. A repeated
+          `request_id` is an idempotent replay: it returns the original
+          outcome and never counts the batch twice. Counters are monotonic
+          and non-negative; the call has no yield point in its critical
+          section, so interleaved settlements from many players are safe.
+        * `ledger:flush(adapters)`:
+          Retry queued units through
+          `adapters.add_to_inventory(player, item, count)` and
+          `adapters.spawn_overflow(player, item, count)`. The engine
+          default ledger flushes automatically twice per second and on
+          player leave.
+        * `ledger:reconcile()` / `ledger:check_invariants()`:
+          Verify `requested == stored + overflow + pending` for every
+          account and that no counter is negative; returns totals with
+          `lost` (always `0` for a correct ledger), `ok` and a list of
+          problems.
+        * `ledger:get_records()` / `ledger:get_record_count()`:
+          Audit records in chronological order / ring occupancy.
+        * `ledger:get_stats()` / `ledger:get_accounts()` / `ledger:reset()`:
+          Global counters, the player-item accounts, and test reset.
+        * `core.gather_settle.settle_node_drops(pos, drops, digger)`:
+          Engine integration used by `core.handle_node_drops`; binds the
+          real `InventoryRef` and `core.add_item` adapters and logs
+          overflow.
+        * `core.gather_settle.settle(req)`, `core.gather_settle.get_stats()`,
+          `core.gather_settle.get_records()`, `core.gather_settle.reconcile()`
+          and `core.gather_settle.flush_pending()`:
+          Thin wrappers around the engine's default ledger.
 * `core.item_secondary_use(itemstack, user)`
     * Global secondary use callback. Does nothing.
     * Parameters and return value are the same as `on_secondary_use`.

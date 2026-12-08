@@ -460,6 +460,13 @@ function core.node_punch(pos, node, puncher, pointed_thing)
 end
 
 function core.handle_node_drops(pos, drops, digger)
+	-- Route every node-gather settlement through the audited zero-loss
+	-- ledger (inventory-full overflow is preserved and logged). The fallback
+	-- below keeps the historical behavior if the module is unavailable.
+	if core.gather_settle and core.gather_settle.settle_node_drops then
+		return core.gather_settle.settle_node_drops(pos, drops, digger)
+	end
+
 	-- Add dropped items to object's inventory
 	local inv = digger and digger:get_inventory()
 	local give_item

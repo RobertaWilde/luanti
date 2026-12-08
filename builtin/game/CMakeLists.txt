@@ -9,6 +9,7 @@ set(BUILTIN_GAME_SRCS
 	game/falling.lua
 	game/features.lua
 	game/forceloading.lua
+	game/gather_settle.lua
 	game/hud.lua
 	game/init.lua
 	game/item_entity.lua

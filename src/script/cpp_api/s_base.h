@@ -139,6 +139,7 @@ protected:
 	friend class ModApiEnv;
 	friend class LuaVoxelManip;
 	friend class TestMoveAction; // needs getStack()
+	friend class TestGatherSettle; // needs getStack()
 
 	/*
 		Subtle edge case with coroutines: If for whatever reason you have a
