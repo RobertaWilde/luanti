@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "daynightratio.h"
 #include "emerge.h"
+#include "node_placement.h"
 
 
 Environment::Environment(IGameDef *gamedef):
@@ -187,9 +188,6 @@ void Environment::continueRaycast(RaycastState *state, PointedThing *result_p)
 			float min_distance_sq = 10000000;
 			// ID of the current box (loop counter)
 			u16 id = 0;
-			// If a node is found, this is the center of the
-			// first nodebox the shootline meets.
-			v3f found_boxcenter(0, 0, 0);
 
 			// Do calculations relative to the node center
 			// to translate the ray rather than the boxes
@@ -214,7 +212,6 @@ void Environment::continueRaycast(RaycastState *state, PointedThing *result_p)
 					result.intersection_point = intersection_point;
 					result.intersection_normal = intersection_normal;
 					result.box_id = id;
-					found_boxcenter = box.getCenter();
 					is_colliding = true;
 				}
 				++id;
@@ -227,30 +224,24 @@ void Environment::continueRaycast(RaycastState *state, PointedThing *result_p)
 			result.type = POINTEDTHING_NODE;
 			result.node_undersurface = np;
 			result.distanceSq = min_distance_sq;
-			// Set undersurface and abovesurface nodes
-			const f32 d = 0.002 * BS;
-			v3f fake_intersection = result.intersection_point;
-			found_boxcenter += npf; // translate back to world coords
-			// Move intersection towards its source block.
-			if (fake_intersection.X < found_boxcenter.X) {
-				fake_intersection.X += d;
+			// Resolve the placement cell from the exact hit surface.  Doing
+			// this in one place keeps the result independent of ray length,
+			// camera angle and accumulated coordinate precision.
+			const auto placement = node_placement::resolvePosition({
+				v3d(result.intersection_point.X, result.intersection_point.Y,
+					result.intersection_point.Z),
+				v3d(result.intersection_normal.X, result.intersection_normal.Y,
+					result.intersection_normal.Z),
+			}, BS);
+			if (placement.valid) {
+				result.node_real_undersurface = placement.under;
+				result.node_abovesurface = placement.above;
 			} else {
-				fake_intersection.X -= d;
+				// A ray starting inside a selection box has no surface
+				// normal. Preserve the previous in-node behavior.
+				result.node_real_undersurface = np;
+				result.node_abovesurface = np;
 			}
-			if (fake_intersection.Y < found_boxcenter.Y) {
-				fake_intersection.Y += d;
-			} else {
-				fake_intersection.Y -= d;
-			}
-			if (fake_intersection.Z < found_boxcenter.Z) {
-				fake_intersection.Z += d;
-			} else {
-				fake_intersection.Z -= d;
-			}
-			result.node_real_undersurface = floatToInt(
-				fake_intersection, BS);
-			result.node_abovesurface = result.node_real_undersurface
-				+ floatToInt(result.intersection_normal, 1.0f);
 
 			// Push found PointedThing
 			state->m_found.push(std::move(result));

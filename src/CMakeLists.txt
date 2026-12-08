@@ -509,6 +509,7 @@ set(common_SRCS
 	mapnode.cpp
 	mapsector.cpp
 	nodedef.cpp
+	node_placement.cpp
 	pathfinder.cpp
 	player.cpp
 	porting.cpp
