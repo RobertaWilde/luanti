@@ -1,0 +1,6 @@
+== Catch2 integration test ==
+RNG seed: 2510666811
+All tests passed (2257598 assertions in 3 test cases)
+
+
+All weighted sampler checks passed.

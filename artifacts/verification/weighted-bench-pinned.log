@@ -1,0 +1,12 @@
+weighted sampler overhead benchmark
+iterations_per_round=5000000 rounds=5
+entries classic_ns new_ns ratio(new/classic)
+2 3.10531 3.2119 1.02656 PASS
+4 6.26118 4.37683 0.692908 PASS
+8 10.0677 4.77843 0.474628 PASS
+16 12.8708 4.24157 0.33014 PASS
+32 16.7469 5.11582 0.30463 PASS
+64 24.0599 4.88419 0.20449 PASS
+128 38.2748 4.92313 0.132055 PASS
+worst_median_ratio=1.02656
+BENCHMARK_BUDGET_PASS

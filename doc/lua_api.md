@@ -4874,6 +4874,41 @@ Helper functions
     * At a multiple of 0.5, rounds away from zero.
 * `math.isfinite(x)`: Returns `true` if `x` is neither an infinity nor a NaN,
   and `false` otherwise.
+* `core.weighted_sampler`: Weighted index sampler for drop tables and similar
+  weighted lists.
+    * `core.weighted_sampler.new(weights[, options])`: Creates an immutable
+      sampler from an array of non-negative finite numbers. Returns a sampler
+      on success, or `nil, error_code, index` on rejection.
+      `options.max_entries` defaults to `4096` with a hard cap of `100000`;
+      `options.max_weight` defaults to `1e20`. Zero weights are never selected.
+      Ratios are scaled by the largest weight before summation, so very large
+      weights whose raw sum would overflow still preserve their configured
+      ratios.
+    * `sampler:sample([rng])`: Returns a one-based index into `weights`.
+      `rng` is an optional function returning a number in `[0, 1)`; it defaults
+      to `math.random`.
+    * `core.weighted_sampler.for_entries(entries[, weight_key[, options]])`:
+      Extracts `entry[weight_key]` (default `weight`) and returns
+      `sampler, weights`. Use the returned index with `entries`.
+    * `core.weighted_sampler.hot(weights[, options])`: Creates a hot-updatable
+      table slot. `slot:update(weights[, options])` validates and replaces the
+      snapshot; invalid tables are rejected and the previous good table remains
+      active. `slot:sample([rng])` samples the current snapshot.
+    * `core.weighted_sampler.registry([options])`: Creates a bounded named-table
+      registry. `registry:publish(key, weights[, options])` inserts or updates
+      a table; `registry:get(key)` returns its hot slot. The defaults cap the
+      registry at 64 tables and 128-byte keys; each sampler defaults to at
+      most 4096 entries.
+    * Example:
+
+      ```lua
+      local drops = {
+          {name = "default:cobble", weight = 100},
+          {name = "default:diamond", weight = 1},
+      }
+      local sampler = assert(core.weighted_sampler.for_entries(drops))
+      local drop = drops[sampler:sample()]
+      ```
 * `string.split(str, separator, include_empty, max_splits, sep_is_pattern)`
     * `separator`: string, cannot be empty, default: `","`
     * `include_empty`: boolean, default: `false`

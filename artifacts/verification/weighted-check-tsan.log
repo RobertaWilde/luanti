@@ -1,0 +1,27 @@
+Weighted sampler verification
+
+== four distribution classes ==
+[distribution] uniform iterations=1000000 chi2=11.704 critical=24.322 counts=[124545,124870,124341,125224,124945,125850,125156,125069] PASS
+[distribution] extreme-skew iterations=2000000 chi2=3.23842 critical=13.816 counts=[2029,2075,1995896] PASS
+[distribution] zero-weights iterations=1000000 chi2=0.065025 critical=18.467 counts=[0,200102,0,799898,0] PASS
+[distribution] integer-sum-overflow iterations=1000000 chi2=0.125316 critical=10.828 counts=[500177,499823] PASS
+[distribution] double-sum-overflow iterations=600000 chi2=0.43567 critical=13.816 counts=[199877,199882,200241] PASS
+[distribution] alias-path-n32 iterations=2000000 chi2=45.2811 critical=62.496 counts=[14486,60141,104639,28184,73535,118231,41677,86987,9656,55076,100470,23215,68215,113798,36259,81528,5021,50189,95315,18097,64171,108661,31872,76959,122456,45416,90779,13247,58910,104474,26575,71761] PASS
+[distribution] alias-zero-n32 iterations=2000000 chi2=19.3509 critical=62.496 counts=[0,14752,0,29292,0,43730,0,58671,0,73369,0,88318,0,103554,0,117044,0,132127,0,147708,0,162310,0,176113,0,191380,0,206198,0,220672,0,234762] PASS
+
+== validation and hard caps ==
+
+== hot update and registry ==
+[distribution] hot-updated-zero-table iterations=300000 chi2=0.484 critical=16.266 counts=[0,74835,0,225165] PASS
+
+== concurrent sampling ==
+[concurrency] 16 threads x 100000 samples in 55 ms
+[distribution] concurrent-stable-table iterations=1600000 chi2=3.39495 critical=16.266 counts=[159328,320012,480507,640153] PASS
+
+== 1000 concurrent callers ==
+[concurrency] 1000 callers completed 100000 samples, 0 rejected
+
+== concurrent hot updates ==
+[hot-update] readers sampled 899179 times with 0 errors; updates=6667 rejected=3333
+
+420097 checks, 0 failures

@@ -1,0 +1,13 @@
+== weighted_sampler ==
+PASS matches uniform weights
+PASS matches extremely skewed weights
+PASS never selects zero-weight entries
+PASS keeps zero entries out of a large alias table
+PASS handles overflowing raw sums by ratio scaling
+PASS rejects invalid tables observably
+PASS isolates snapshots from later caller mutation
+PASS keeps the last good table after a rejected hot update
+PASS enforces a bounded registry
+PASS samples aligned entry objects through for_entries
+
+Lua spec: 10 tests, 0 failures
