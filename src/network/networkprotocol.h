@@ -789,6 +789,9 @@ enum ToServerCommand : u16
 	TOSERVER_INVENTORY_ACTION = 0x31,
 	/*
 		See InventoryAction in inventorymanager.h
+
+		Craft actions end with an optional decimal request ID. Clients must
+		reuse it when retrying the same logical request.
 	*/
 
 	TOSERVER_CHAT_MESSAGE = 0x32,

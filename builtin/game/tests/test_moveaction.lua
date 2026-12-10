@@ -50,6 +50,17 @@ core.register_craftitem(":default:takeput_deny", {
 core.register_craftitem(":default:takeput_max_5", {
 	description = "take/put max 5",
 })
+core.register_craftitem(":unittests:craft_input", {
+	description = "craft request idempotency input",
+})
+core.register_craftitem(":unittests:craft_output", {
+	description = "craft request idempotency output",
+})
+core.register_craft({
+	type = "shapeless",
+	output = "unittests:craft_output 2",
+	recipe = {"unittests:craft_input"},
+})
 
 -- Uncomment the other line for easier callback debugging
 local log = function(...) end

@@ -35,6 +35,8 @@ public:
 	void testDrop(ServerActiveObject *obj, Server &server);
 	void testDropOne(ServerActiveObject *obj, Server &server);
 	void testDropUnallowed(ServerActiveObject *obj, Server &server);
+
+	void testCraftRequestIdempotency(ServerActiveObject *obj, Server &server);
 };
 
 static TestMoveAction g_test_instance;
@@ -79,6 +81,7 @@ void TestMoveAction::runTests(IGameDef *gamedef)
 	TEST(testDrop, &obj, server);
 	TEST(testDropOne, &obj, server);
 	TEST(testDropUnallowed, &obj, server);
+	TEST(testCraftRequestIdempotency, &obj, server);
 
 	server.getScriptIface()->removeObjectReference(&obj);
 }
@@ -337,4 +340,41 @@ void TestMoveAction::testDropUnallowed(ServerActiveObject *obj, Server &server)
 	UASSERTEQ(auto, list->getItem(4).count, 1);
 
 	server.m_inventory_mgr.reset();
+}
+
+void TestMoveAction::testCraftRequestIdempotency(ServerActiveObject *obj, Server &server)
+{
+	MockInventoryManager inv(server);
+	InventoryList *craft = inv.p1.addList("craft", 9);
+	craft->addItem(0, parse_itemstack("unittests:craft_input 3"));
+	InventoryList *craftresult = inv.p1.addList("craftresult", 1);
+	inv.p1.addList("main", 10);
+
+	ICraftAction action;
+	action.count = 1;
+	action.craft_inv.setPlayer("p1");
+
+	std::ostringstream os;
+	action.serialize(os);
+	const std::string request = os.str();
+
+	apply_action(request.c_str(), &inv, obj, server);
+	UASSERTEQ(u16, craft->getItem(0).count, 2);
+	UASSERTEQ(u16, craftresult->getItem(0).count, 2);
+	const ItemStack first_result = craftresult->getItem(0);
+
+	// A retry of the same request must not consume more input or produce more output.
+	apply_action(request.c_str(), &inv, obj, server);
+	UASSERTEQ(u16, craft->getItem(0).count, 2);
+	UASSERT(craftresult->getItem(0) == first_result);
+
+	// A distinct request is still processed normally.
+	ICraftAction second_action;
+	second_action.count = 1;
+	second_action.craft_inv.setPlayer("p1");
+	std::ostringstream second_os;
+	second_action.serialize(second_os);
+	apply_action(second_os.str().c_str(), &inv, obj, server);
+	UASSERTEQ(u16, craft->getItem(0).count, 1);
+	UASSERTEQ(u16, craftresult->getItem(0).count, 4);
 }

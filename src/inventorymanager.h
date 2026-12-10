@@ -5,8 +5,12 @@
 #pragma once
 
 #include "irr_v3d.h"
+#include <deque>
 #include <iostream>
+#include <mutex>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class ServerActiveObject;
@@ -104,6 +108,23 @@ public:
 	virtual void setInventoryModified(const InventoryLocation &loc) {}
 	// Send inventory action to server (only on client)
 	virtual void inventoryAction(InventoryAction *a){}
+
+	/**
+	 * Claims a craft request before its side effects are applied.
+	 *
+	 * @return true for the first claim of a request, false for a duplicate.
+	 */
+	bool tryClaimCraftRequest(const InventoryLocation &loc, u64 request_id);
+
+private:
+	struct CraftRequestHistory
+	{
+		std::unordered_set<u64> ids;
+		std::deque<u64> order;
+	};
+
+	std::mutex m_craft_request_mutex;
+	std::unordered_map<std::string, CraftRequestHistory> m_craft_request_history;
 };
 
 enum class IAction : u16 {
@@ -221,8 +242,10 @@ struct ICraftAction : public InventoryAction
 	// count=0 means "everything"
 	u16 count = 0;
 	InventoryLocation craft_inv;
+	// Identifies one logical craft request. Retries must reuse this value.
+	u64 request_id;
 
-	ICraftAction() = default;
+	ICraftAction();
 
 	ICraftAction(std::istream &is);
 
@@ -236,6 +259,7 @@ struct ICraftAction : public InventoryAction
 		os<<"Craft ";
 		os<<count<<" ";
 		os<<craft_inv.dump()<<" ";
+		os<<request_id;
 	}
 
 	void apply(InventoryManager *mgr, ServerActiveObject *player, IGameDef *gamedef);

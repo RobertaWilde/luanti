@@ -11,9 +11,13 @@
 #include "craftdef.h"
 #include "rollback_interface.h"
 #include "util/strfnd.h"
+#include "util/guid.h"
 #include "inventory.h"
+#include <cstring>
 
 #define PLAYER_TO_SA(p)   p->getEnv()->getScriptIface()
+
+static constexpr size_t CRAFT_REQUEST_HISTORY_LIMIT = 4096;
 
 /*
 	InventoryLocation
@@ -105,6 +109,30 @@ InventoryAction *InventoryAction::deSerialize(std::istream &is)
 	}
 
 	return a;
+}
+
+bool InventoryManager::tryClaimCraftRequest(const InventoryLocation &loc,
+		u64 request_id)
+{
+	// Legacy clients do not send request IDs.
+	if (request_id == 0)
+		return true;
+
+	const std::string key = loc.dump();
+
+	std::lock_guard<std::mutex> lock(m_craft_request_mutex);
+	CraftRequestHistory &history = m_craft_request_history[key];
+	if (history.ids.count(request_id))
+		return false;
+
+	history.ids.insert(request_id);
+	history.order.push_back(request_id);
+	if (history.order.size() > CRAFT_REQUEST_HISTORY_LIMIT) {
+		history.ids.erase(history.order.front());
+		history.order.pop_front();
+	}
+
+	return true;
 }
 
 /*
@@ -872,11 +900,36 @@ ICraftAction::ICraftAction(std::istream &is)
 
 	std::getline(is, ts, ' ');
 	craft_inv.deSerialize(ts);
+
+	request_id = 0;
+	std::getline(is, ts);
+	if (!ts.empty()) {
+		std::istringstream id_stream(ts);
+		id_stream >> request_id;
+	}
+}
+
+ICraftAction::ICraftAction()
+{
+	static GUIDGenerator generator;
+	static std::mutex generator_mutex;
+	std::lock_guard<std::mutex> lock(generator_mutex);
+	MyGUID guid = generator.next();
+	std::memcpy(&request_id, guid.bytes.data(), sizeof(request_id));
+	if (request_id == 0)
+		request_id = 1;
 }
 
 void ICraftAction::apply(InventoryManager *mgr,
 	ServerActiveObject *player, IGameDef *gamedef)
 {
+	if (!mgr->tryClaimCraftRequest(craft_inv, request_id)) {
+		infostream << "ICraftAction::apply(): ignoring duplicate craft request "
+				<< request_id << " for craft_inv=\""
+				<< craft_inv.dump() << "\"" << std::endl;
+		return;
+	}
+
 	Inventory *inv_craft = mgr->getInventory(craft_inv);
 
 	if (!inv_craft) {
