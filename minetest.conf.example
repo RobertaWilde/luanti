@@ -1326,6 +1326,25 @@
 #    type: int min: 1 max: 65535
 # chat_message_limit_trigger_kick = 50
 
+#    Maximum number of movement (TOSERVER_PLAYERPOS) packets per second that
+#    a single client is allowed to send. Packets above this limit are dropped
+#    before processing so that a flooding client cannot increase the latency
+#    of other players. Set to 0 to disable the limit.
+#    type: float min: 0
+# movement_packet_limit_per_second = 100.0
+
+#    Number of movement packets that a client is allowed to accumulate for
+#    short bursts (token bucket capacity). Should be at least the client's
+#    per-frame packet rate to avoid dropping legitimate traffic.
+#    type: float min: 1
+# movement_packet_burst = 50.0
+
+#    Disconnect a client after this many of its movement packets have been
+#    dropped due to rate limiting. Allows locating and removing clients that
+#    persistently flood the server.
+#    type: int min: 1 max: 65535
+# movement_packet_limit_trigger_kick = 200
+
 ## Server Gameplay
 
 #    Controls length of day/night cycle.

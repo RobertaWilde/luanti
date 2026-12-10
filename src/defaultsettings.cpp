@@ -489,6 +489,9 @@ void set_default_settings()
 	settings->setDefault("chat_message_max_size", "500");
 	settings->setDefault("chat_message_limit_per_10sec", "8.0");
 	settings->setDefault("chat_message_limit_trigger_kick", "50");
+	settings->setDefault("movement_packet_limit_per_second", "100.0");
+	settings->setDefault("movement_packet_burst", "50.0");
+	settings->setDefault("movement_packet_limit_trigger_kick", "200");
 	settings->setDefault("sqlite_synchronous", "2");
 	settings->setDefault("map_compression_level_disk", "-1");
 	settings->setDefault("map_compression_level_net", "-1");

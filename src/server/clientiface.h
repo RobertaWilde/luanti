@@ -11,6 +11,7 @@
 #include "threading/mutex_auto_lock.h"
 #include "clientdynamicinfo.h"
 #include "constants.h" // PEER_ID_INEXISTENT
+#include "util/ratelimit.h"
 
 #include <memory>
 #include <mutex>
@@ -283,6 +284,22 @@ public:
 		m_excess_gotblocks = 0;
 	}
 
+	/*
+		Per-client rate limiting for high-frequency, server-handled packets
+		(currently TOSERVER_PLAYERPOS). Returns false when the packet must be
+		dropped because the client exceeded its packet budget.
+		When the feature is disabled (limit setting <= 0) this always allows.
+	*/
+	bool allowMovementPacket();
+
+	// Number of movement packets dropped by the limiter since connection.
+	u32 getDroppedMovementPackets() const
+		{ return m_movement_limiter.dropped(); }
+
+	// Number of dropped movement packets after which the peer is disconnected.
+	static u16 getMovementPacketKickThreshold()
+		{ return m_movement_packet_kick_threshold; }
+
 	// Time from last placing or removing blocks
 	float m_time_from_building = 9999;
 
@@ -422,6 +439,14 @@ private:
 		time this client was created
 	 */
 	const u64 m_connection_time;
+
+	// Cached settings for the movement packet rate limiter.
+	static bool m_movement_limit_settings_loaded;
+	static float m_movement_packet_limit_per_second;
+	static float m_movement_packet_burst;
+	static u16 m_movement_packet_kick_threshold;
+
+	RateLimiter m_movement_limiter;
 };
 
 typedef std::unordered_map<u16, RemoteClient*> RemoteClientMap;

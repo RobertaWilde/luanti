@@ -32,6 +32,7 @@
 #include "clientdynamicinfo.h"
 
 #include <algorithm>
+#include <cmath>
 
 static constexpr std::size_t MAX_CLIENT_MOD_CHANNELS = 128;
 
@@ -432,6 +433,22 @@ void Server::handleCommand_GotBlocks(NetworkPacket* pkt)
 void Server::process_PlayerPos(RemotePlayer *player, PlayerSAO *playersao,
 	NetworkPacket *pkt)
 {
+	/*
+		Fixed-size part of a TOSERVER_PLAYERPOS packet:
+		position v3s32 (12) + speed v3s32 (12) + pitch s32 (4) + yaw s32 (4)
+		+ keyPressed u32 (4) + fov u8 (1) + wanted_range u8 (1) = 38 bytes.
+		Reject anything shorter explicitly instead of relying on an exception
+		halfway through parsing, so a truncated crafted packet is handled in
+		one well-defined place.
+	*/
+	static constexpr u32 PLAYERPOS_MIN_SIZE = 12 + 12 + 4 + 4 + 4 + 1 + 1;
+	if (pkt->getSize() < PLAYERPOS_MIN_SIZE) {
+		warningstream << "TOSERVER_PLAYERPOS: truncated packet of size "
+				<< pkt->getSize() << " from " << player->getName()
+				<< ", ignoring" << std::endl;
+		return;
+	}
+
 	v3s32 ps, ss;
 	s32 f32pitch, f32yaw;
 	u8 f32fov;
@@ -472,6 +489,10 @@ void Server::process_PlayerPos(RemotePlayer *player, PlayerSAO *playersao,
 			movement_speed = 0.0f;
 		player->control.movement_speed = std::clamp(movement_speed, 0.0f, 1.0f);
 		*pkt >> player->control.movement_direction;
+		// A crafted NaN/Inf direction must not leak into physics or
+		// get re-broadcast to other clients.
+		if (!std::isfinite(player->control.movement_direction))
+			player->control.movement_direction = 0.0f;
 		have_movement_data = true;
 	} while (0);
 
@@ -519,6 +540,53 @@ void Server::handleCommand_PlayerPos(NetworkPacket* pkt)
 	if (!playersao) {
 		warningstream << FUNCTION_NAME << ": player SAO is null" << std::endl;
 		return;
+	}
+
+	/*
+		Rate limit movement packets per client. A malicious peer can
+		otherwise flood the server with TOSERVER_PLAYERPOS packets and
+		starve the server thread of processing time, which raises the
+		latency seen by every other player. Excess packets are dropped
+		before any (relatively expensive) position processing happens.
+	*/
+	{
+		ClientInterface::AutoLock lock(m_clients);
+		RemoteClient *client = m_clients.lockedGetClientNoEx(peer_id);
+		if (!client)
+			return;
+
+		if (!client->allowMovementPacket()) {
+			u32 dropped = client->getDroppedMovementPackets();
+			u16 kick_threshold = RemoteClient::getMovementPacketKickThreshold();
+
+			// A threshold of 0 disables the automatic disconnect.
+			if (kick_threshold > 0 && dropped >= kick_threshold) {
+				actionstream << "Kicking player " << player->getName()
+						<< " (peer_id=" << peer_id
+						<< ") for movement packet flooding ("
+						<< dropped << " packets dropped)" << std::endl;
+				DenyAccess(peer_id, SERVER_ACCESSDENIED_CUSTOM_STRING,
+					"Disconnected: movement packet rate limit exceeded.");
+				return;
+			}
+
+			// Log periodically so a flood is locatable but cannot itself
+			// spam the log file.
+			if (dropped % 100 == 1) {
+				std::string addr_s;
+				try {
+					addr_s = m_con->GetPeerAddress(peer_id).serializeString();
+				} catch (con::PeerNotFoundException &e) {
+					addr_s = "<unknown>";
+				}
+				warningstream << "Dropping excessive TOSERVER_PLAYERPOS packets"
+						<< " from player " << player->getName()
+						<< " (peer_id=" << peer_id
+						<< ", addr=" << addr_s
+						<< ", dropped=" << dropped << ")" << std::endl;
+			}
+			return;
+		}
 	}
 
 	// If player is dead we don't care of this packet

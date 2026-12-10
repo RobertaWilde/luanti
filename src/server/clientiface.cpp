@@ -69,6 +69,32 @@ RemoteClient::RemoteClient() :
 	m_occ_cull(g_settings->getBool("server_side_occlusion_culling")),
 	m_connection_time(porting::getTimeS())
 {
+	if (!m_movement_limit_settings_loaded) {
+		m_movement_packet_limit_per_second =
+			g_settings->getFloat("movement_packet_limit_per_second");
+		m_movement_packet_burst =
+			g_settings->getFloat("movement_packet_burst");
+		m_movement_packet_kick_threshold =
+			g_settings->getU16("movement_packet_limit_trigger_kick");
+		m_movement_limit_settings_loaded = true;
+	}
+
+	m_movement_limiter.init(
+		m_movement_packet_limit_per_second, m_movement_packet_burst);
+}
+
+bool RemoteClient::m_movement_limit_settings_loaded = false;
+float RemoteClient::m_movement_packet_limit_per_second = 0.0f;
+float RemoteClient::m_movement_packet_burst = 0.0f;
+u16 RemoteClient::m_movement_packet_kick_threshold = 0;
+
+bool RemoteClient::allowMovementPacket()
+{
+	// Feature disabled: never block anything.
+	if (m_movement_packet_limit_per_second <= 0.0f)
+		return true;
+
+	return m_movement_limiter.allow();
 }
 
 static LuaEntitySAO *getAttachedObject(PlayerSAO *sao, ServerEnvironment *env)
