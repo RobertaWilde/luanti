@@ -474,6 +474,7 @@ set(independent_SRCS
 	settings.cpp
 	sound_spec.cpp
 	staticobject.cpp
+	stackmerge.cpp
 	terminal_chat_console.cpp
 	texture_override.cpp
 	tileanimation.cpp
