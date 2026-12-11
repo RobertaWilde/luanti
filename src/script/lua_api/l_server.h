@@ -100,6 +100,12 @@ private:
 	// notify_authentication_modified(name)
 	static int l_notify_authentication_modified(lua_State *L);
 
+	// flush_mod_storage()
+	static int l_flush_mod_storage(lua_State *L);
+
+	// flush_player(name)
+	static int l_flush_player(lua_State *L);
+
 	// register_async_dofile(path)
 	static int l_register_async_dofile(lua_State *L);
 

@@ -70,6 +70,8 @@ AppDir
 /sounds
 /mods/*
 !/mods/mods_here.txt
+!/mods/trade_escrow/
+!/mods/trade_escrow/**
 /worlds/*
 !/worlds/worlds_here.txt
 /clientmods/*

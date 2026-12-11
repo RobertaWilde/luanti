@@ -10,6 +10,7 @@
 #include "content/mods.h" // ModSpec
 #include "cpp_api/s_base.h"
 #include "cpp_api/s_security.h"
+#include "database/database.h"
 #include "filesys.h"
 #include "log.h"
 #include "lua_api/l_internal.h"
@@ -20,6 +21,7 @@
 #include "serverenvironment.h"
 
 #include <algorithm>
+#include <exception>
 
 // request_shutdown()
 int ModApiServer::l_request_shutdown(lua_State *L)
@@ -622,6 +624,41 @@ int ModApiServer::l_notify_authentication_modified(lua_State *L)
 	return 0;
 }
 
+// flush_mod_storage()
+int ModApiServer::l_flush_mod_storage(lua_State *L)
+{
+	NO_MAP_LOCK_REQUIRED;
+	Server *server = getServer(L);
+	ModStorageDatabase *database = server->getModStorageDatabase();
+	if (!database) {
+		lua_pushboolean(L, false);
+		return 1;
+	}
+	database->endSave();
+	database->beginSave();
+	lua_pushboolean(L, true);
+	return 1;
+}
+
+// flush_player(name)
+int ModApiServer::l_flush_player(lua_State *L)
+{
+	GET_ENV_PTR_NO_MAP_LOCK;
+	const char *name = luaL_checkstring(L, 1);
+	RemotePlayer *player = env->getPlayer(name);
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	try {
+		env->savePlayer(player);
+	} catch (const std::exception &e) {
+		return luaL_error(L, "flush_player failed for %s: %s", name, e.what());
+	}
+	lua_pushboolean(L, true);
+	return 1;
+}
+
 // register_async_dofile(path)
 int ModApiServer::l_register_async_dofile(lua_State *L)
 {
@@ -716,6 +753,8 @@ void ModApiServer::Initialize(lua_State *L, int top)
 	API_FCT(remove_player);
 	API_FCT(unban_player_or_ip);
 	API_FCT(notify_authentication_modified);
+	API_FCT(flush_mod_storage);
+	API_FCT(flush_player);
 
 	API_FCT(register_async_dofile);
 	API_FCT(serialize_roundtrip);

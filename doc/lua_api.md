@@ -8319,6 +8319,14 @@ Bans
   optional reason, this will not prefix with 'Kicked: ' like kick_player.
   If no reason is given, it will default to 'Disconnected.'
     * Returns boolean indicating success (false if player nonexistent)
+* `core.flush_mod_storage()`:
+    * Commits pending mod storage writes immediately and starts a new save transaction.
+    * Use this after writing a crash-recovery journal that must survive process termination.
+    * Returns `true` on success and `false` if the mod storage backend has no database.
+* `core.flush_player(name)`:
+    * Immediately saves a connected player's inventory and metadata to the player database.
+    * Returns `true` on success and `nil` when the named player is not connected.
+    * Raises a Lua error if the player database write fails.
 
 Particles
 ---------
@@ -8471,6 +8479,10 @@ Storage API
 * `core.get_mod_storage()`:
     * returns reference to mod private `StorageRef`
     * must be called during mod load time
+* `core.flush_mod_storage()`:
+    * forces the current mod storage transaction to commit immediately
+    * transactional mods can use this after writing a WAL record; the periodic
+      save interval otherwise controls when `StorageRef` writes become durable
 
 Misc.
 -----
